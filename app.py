@@ -1,38 +1,43 @@
 
 from flask import Flask, request, jsonify, render_template
-
+from processing import process_jobs
 from students import (
-    students,
+    get_all_students,
     add_student,
-    get_students,
+    get_student,
     update_student,
     delete_student
 )
 
-from services import calculate_grade
-
-from constants import MIN_MARK, MAX_MARK
-
 app = Flask(__name__)
 
 
-def validate_student(data):
-    """Validate student information."""
+def validate_student(data, student_id=None):
+    if not data or "id" not in data or "name" not in data or "mark" not in data:
+        return "ID, name and mark are required"
 
-    if not isinstance(data, dict):
-        return "JSON object required"
+    student_id_value = str(data["id"]).strip()
+    name = str(data["name"]).strip()
 
-    name = data.get("name")
-    mark = data.get("mark")
+    if not student_id_value or not name:
+        return "ID and name cannot be empty"
 
-    if not isinstance(name, str) or not name.strip():
-        return "Valid name is required"
+    try:
+        mark = float(data["mark"])
+    except (ValueError, TypeError):
+        return "Mark must be a number"
 
-    if isinstance(mark, bool) or not isinstance(mark, (int, float)):
-        return "Marks must be numeric"
+    if mark < 0 or mark > 100:
+        return "Mark must be between 0 and 100"
 
-    if mark < MIN_MARK or mark > MAX_MARK:
-        return "Marks must be between 0 and 100"
+    existing = get_student(student_id_value)
+
+    if existing and student_id_value != student_id:
+        return "Student ID already exists"
+
+    for student in get_all_students():
+        if student["name"].lower() == name.lower() and student["id"] != student_id:
+            return "Student name already exists"
 
     return None
 
@@ -42,72 +47,90 @@ def home():
     return render_template("index.html")
 
 
-@app.route("/students", methods=["GET", "POST"])
-def student_list():
+@app.route("/students", methods=["GET"])
+def view_students():
+    return jsonify(get_all_students()), 200
 
-    if request.method == "GET":
-        return jsonify(get_students()), 200
 
+@app.route("/students", methods=["POST"])
+def create_student():
     data = request.get_json(silent=True)
+
     error = validate_student(data)
 
     if error:
         return jsonify({"error": error}), 400
 
-    student_id = max(students.keys(), default=0) + 1
+    student = {
+        "id": str(data["id"]).strip(),
+        "name": str(data["name"]).strip(),
+        "mark": float(data["mark"])
+    }
 
-    student = add_student(
-        student_id,
-        data["name"].strip(),
-        data["mark"]
-    )
-
-    return jsonify(student), 201
-
-
-@app.route("/students/<int:student_id>",
-           methods=["PUT", "DELETE"])
-def student_detail(student_id):
-
-    if request.method == "PUT":
-
-        data = request.get_json(silent=True)
-        error = validate_student(data)
-
-        if error:
-            return jsonify({"error": error}), 400
-
-        student = update_student(
-            student_id,
-            data["name"].strip(),
-            data["mark"]
-        )
-
-        if student is None:
-            return jsonify({"error": "Student not found"}), 404
-
-        return jsonify(student), 200
-
-    student = delete_student(student_id)
-
-    if student is None:
-        return jsonify({"error": "Student not found"}), 404
+    add_student(student)
 
     return jsonify({
-        "message": "Student deleted successfully",
+        "message": "Student added successfully",
         "student": student
-    }), 200
+    }), 201
 
 
-@app.route("/grade/<int:mark>")
-def grade(mark):
+@app.route("/students/<student_id>", methods=["PUT"])
+def edit_student(student_id):
+    if not get_student(student_id):
+        return jsonify({"error": "Student not found"}), 404
+
+    data = request.get_json(silent=True)
+
+    if not data:
+        return jsonify({"error": "JSON data is required"}), 400
+
+    updated_data = {
+        "id": student_id,
+        "name": data.get("name"),
+        "mark": data.get("mark")
+    }
+
+    error = validate_student(updated_data, student_id)
+
+    if error:
+        return jsonify({"error": error}), 400
+
+    update_student(student_id, {
+        "id": student_id,
+        "name": str(data["name"]).strip(),
+        "mark": float(data["mark"])
+    })
+
+    return jsonify({"message": "Student updated successfully"}), 200
+
+
+@app.route("/students/<student_id>", methods=["DELETE"])
+def remove_student(student_id):
+    if not get_student(student_id):
+        return jsonify({"error": "Student not found"}), 404
+
+    delete_student(student_id)
+
+    return jsonify({"message": "Student deleted successfully"}), 200
+
+
+# Task 5: Processing API
+@app.route("/process", methods=["GET"])
+def process():
+    mode = request.args.get("mode")
 
     try:
-        result = calculate_grade(mark)
-        return jsonify({"grade": result}), 200
+        results, elapsed = process_jobs(mode)
 
-    except ValueError as error:
-        return jsonify({"error": str(error)}), 400
+        return jsonify({
+            "mode": mode,
+            "results": results,
+            "time_seconds": round(elapsed, 2)
+        }), 200
+
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
 
 
 if __name__ == "__main__":
