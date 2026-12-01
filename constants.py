@@ -1,5 +1,5 @@
+# Student Management System: API feature and project information
 
-# Main branch project information
 MIN_MARK = 0
 MAX_MARK = 100
 
