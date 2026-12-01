@@ -1,22 +1,19 @@
-
 from constants import (
-    MIN_MARK,
-    MAX_MARK,
     GRADE_A,
     GRADE_B,
     GRADE_C,
-    GRADE_D
+    GRADE_D,
+    MIN_MARK,
+    MAX_MARK
 )
 
+def calculate_grade(mark):
 
-def calculate_grade(mark: float) -> str:
-    """Calculate student grade using marks."""
-
-    if isinstance(mark, bool) or not isinstance(mark, (int, float)):
-        raise ValueError("Marks must be numeric")
+    if not isinstance(mark, (int, float)) or isinstance(mark, bool):
+        raise ValueError("Mark must be a number")
 
     if mark < MIN_MARK or mark > MAX_MARK:
-        raise ValueError("Marks must be between 0 and 100")
+        raise ValueError("Mark must be between 0 and 100")
 
     if mark >= GRADE_A:
         return "A"
